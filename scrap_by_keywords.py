@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import random
 from pathlib import Path
 
 import aiohttp
@@ -27,11 +28,12 @@ Generate exactly {queries_to_generate_per_keyword} Google search queries in Russ
 Your search queries have to cover different aspects of the keyword "{keyword}".
 For example, for a personality you might want to cover biography, recent news, controversies, works, heritage, achievements, or any unique aspects you find relevant.
 For more abstract search queries you might want to cover definitions, history, applications, examples, or any unique aspects you find relevant.
+All queries should be related to Kazakh language, culture, history of Kazakhstan, or any other aspect of Kazakhstan.
 Output each query on a separate line, nothing else.
 """
     response = await call_gpt4(client, prompt=prompt)
     lines = [line.strip() for line in response.splitlines() if line.strip()]
-    print("!!! queries", lines)  # TODO
+    print(f"Queries for '{keyword}': {lines}")
     assert (
         len(lines) == 2 * queries_to_generate_per_keyword
     ), f"Expected {2 * queries_to_generate_per_keyword} queries, got {len(lines)}"
@@ -76,19 +78,20 @@ async def choose_top_search_results(
         for idx, r in enumerate(search_results)
     )
     prompt = f"""
-You have a list of search results related to '{keyword}'. Please select {M} distinct results that cover diverse aspects of the topic.
+You have a list of search results related to '{keyword}'. Please select {M * 2} distinct results that cover diverse aspects of the topic.
+Exactly {M} results should be selected from the Russian search results and exactly {M} results should be selected from the Kazakh search results.
 Here is the list:
 {listing}
 Return only the item numbers (one per line), with no extra commentary.
-Start with the most relevant and interesting results.
+Start with the most relevant, complete, and informative results.
+Results should be related to Kazakh language, culture, history of Kazakhstan, or any other aspect of Kazakhstan.
 Example of valid output:
 3
 1
 5
 ...
 """
-    system = "You are ChatGPT. Output only the item numbers."
-    response = await call_gpt4(client, prompt=prompt, system_prompt=system)
+    response = await call_gpt4(client, prompt=prompt)
 
     chosen = []
     for token in response.split("\n"):
@@ -97,7 +100,8 @@ Example of valid output:
             chosen.append(search_results[idx])
         else:
             raise Exception(f"Invalid index: {idx}")
-    print("!Chosen", chosen)  # TODO
+    verbose_chosen = ", ".join([f'"{r["title"]}" ({r["link"]})' for r in chosen])
+    print(f"Chosen results for '{keyword}': {verbose_chosen}")
     return chosen[:M]
 
 
@@ -130,11 +134,12 @@ async def process_keyword(
     results = []
     for i, coro in enumerate(asyncio.as_completed(search_calls)):
         if i % 10 == 0:
-            print(f"Processing query {i} / ({len(search_calls)})")
+            print(f"Processing query {i} / {len(search_calls)}")
         chunk = await coro
         results.append(chunk)
 
     deduped = deduplicate(results)
+    random.shuffle(deduped)  # Prevent bias based on query order
     top_results = await choose_top_search_results(
         client, deduped, top_results_to_get, keyword
     )
@@ -143,7 +148,7 @@ async def process_keyword(
     pages = []
     for i, coro in enumerate(asyncio.as_completed(parse_calls)):
         if i % 10 == 0:
-            print(f"Processing page {i} / ({len(parse_calls)})")
+            print(f"Processing page {i} / {len(parse_calls)}")
         parsed, idx = await coro
         pages.append(
             {
@@ -182,7 +187,7 @@ async def main(
     ]
     for i, coro in enumerate(asyncio.as_completed(tasks)):
         if i % 10 == 0:
-            print(f"Processing keyword {i} / ({len(tasks)})")
+            print(f"Processing keyword {i} / {len(tasks)}")
         pages, keyword = await coro
         result[keyword] = pages
 

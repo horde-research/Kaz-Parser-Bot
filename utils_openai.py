@@ -24,7 +24,7 @@ async def call_gpt4(
     prompt: str,
     system_prompt: str | None = None,
     temperature: float = 0.0,
-    model_name: str = "gpt-4o-mini",
+    model_name: str = "gpt-4o",
     message_history: list[dict[str, str | list]] | None = None,
 ):
     messages = []

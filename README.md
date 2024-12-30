@@ -21,7 +21,7 @@ This script:
 ```
 2. Run:
 ```bash
-python script.py run path/to/keywords.json path/to/output.json \
+python scrap_by_keywords.py keywords.json output.json \
     --google_results_to_get_per_query=10 \
     --top_results_to_get=5 \
     --queries_to_generate_per_keyword=3
