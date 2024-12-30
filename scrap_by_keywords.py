@@ -71,15 +71,18 @@ def deduplicate(items: list[dict] | dict) -> list[dict]:
     retry=tenacity.retry_if_exception_type(Exception),
 )
 async def choose_top_search_results(
-    client: AsyncOpenAI, search_results: list[dict], M: int, keyword: str
+    client: AsyncOpenAI,
+    search_results: list[dict],
+    top_results_to_get: int,
+    keyword: str,
 ) -> list[dict]:
     listing = "\n".join(
         f"{idx + 1}. {r['title']} ({r['link']}): {r['snippet']}"
         for idx, r in enumerate(search_results)
     )
     prompt = f"""
-You have a list of search results related to '{keyword}'. Please select {M * 2} distinct results that cover diverse aspects of the topic.
-Exactly {M} results should be selected from the Russian search results and exactly {M} results should be selected from the Kazakh search results.
+You have a list of search results related to '{keyword}'. Please select {top_results_to_get * 2} distinct results that cover diverse aspects of the topic.
+Exactly {top_results_to_get} results should be selected from the Russian search results and exactly {top_results_to_get} results should be selected from the Kazakh search results.
 Here is the list:
 {listing}
 Return only the item numbers (one per line), with no extra commentary.
@@ -102,7 +105,7 @@ Example of valid output:
             raise Exception(f"Invalid index: {idx}")
     verbose_chosen = ", ".join([f'"{r["title"]}" ({r["link"]})' for r in chosen])
     print(f"Chosen results for '{keyword}': {verbose_chosen}")
-    return chosen[:M]
+    return chosen[: top_results_to_get * 2]
 
 
 async def parse_page(link: str, idx: int) -> tuple[dict, int]:
