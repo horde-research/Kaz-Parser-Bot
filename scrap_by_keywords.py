@@ -37,7 +37,7 @@ Output each query on a separate line, nothing else.
     assert (
         len(lines) == 2 * queries_to_generate_per_keyword
     ), f"Expected {2 * queries_to_generate_per_keyword} queries, got {len(lines)}"
-    return lines
+    return lines + [keyword]
 
 
 async def search_serper_api(query: str, max_results: int, lang: str) -> dict:
