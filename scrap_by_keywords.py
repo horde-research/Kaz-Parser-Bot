@@ -10,6 +10,7 @@ import tenacity
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
+from collect_imgs import run_collect_imgs_and_context
 from semaphore import get_semaphore, set_semaphore
 from utils_openai import call_gpt4
 
@@ -19,6 +20,11 @@ SCRAPE_URL = "https://scrape.serper.dev"
 SEARCH_URL = "https://google.serper.dev/search"
 
 
+@tenacity.retry(
+    wait=tenacity.wait_fixed(1),
+    stop=tenacity.stop_after_attempt(3),
+    retry=tenacity.retry_if_exception_type(Exception),
+)
 async def expand_queries(
     client: AsyncOpenAI, keyword: str, queries_to_generate_per_keyword: int
 ) -> list[str]:
@@ -40,6 +46,11 @@ Output each query on a separate line, nothing else.
     return lines + [keyword]
 
 
+@tenacity.retry(
+    wait=tenacity.wait_fixed(1),
+    stop=tenacity.stop_after_attempt(3),
+    retry=tenacity.retry_if_exception_type(Exception),
+)
 async def search_serper_api(query: str, max_results: int, lang: str) -> dict:
     async with get_semaphore("serper"):
         data = {"q": query, "hl": lang, "num": max_results}
@@ -114,7 +125,11 @@ async def parse_page(link: str, idx: int) -> tuple[dict, int]:
         headers = {"X-API-KEY": SERPER_API_KEY, "Content-Type": "application/json"}
         async with aiohttp.ClientSession() as session:
             async with session.post(SCRAPE_URL, json=data, headers=headers) as resp:
-                return await resp.json(), idx
+                try:
+                    return await resp.json(), idx
+                except Exception as e:
+                    print(f"Error parsing page {link}: {e}")
+                    return {"text": ""}, idx
 
 
 async def process_keyword(
@@ -153,6 +168,9 @@ async def process_keyword(
         if i % 10 == 0:
             print(f"Processing page {i} / {len(parse_calls)}")
         parsed, idx = await coro
+        if not parsed.get("text", ""):
+            print(f"Empty text for page {top_results[idx]['link']}")
+            continue
         pages.append(
             {
                 "url": top_results[idx]["link"],
@@ -169,6 +187,7 @@ async def main(
     google_results_to_get_per_query: int = 10,
     top_results_to_get: int = 5,
     queries_to_generate_per_keyword: int = 3,
+    collect_imgs_and_context: bool = False,
 ) -> None:
     set_semaphore("gpt-4", 100)
     set_semaphore("serper", 100)
@@ -198,6 +217,21 @@ async def main(
     with open(output_json, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
 
+    if collect_imgs_and_context:
+        flat_urls = [
+            page["url"]
+            for pages in result.values()
+            for page in pages
+            if page.get("url")
+        ]
+        imgs_with_context = await run_collect_imgs_and_context(flat_urls)
+        json.dump(
+            imgs_with_context,
+            open(output_json.replace(".json", "_imgs.json"), "w", encoding="utf-8"),
+            ensure_ascii=False,
+            indent=2,
+        )
+
 
 def run(
     keywords_json: str,
@@ -205,6 +239,7 @@ def run(
     google_results_to_get_per_query: int = 10,
     top_results_to_get: int = 5,
     queries_to_generate_per_keyword: int = 3,
+    collect_imgs_and_context: bool = False,
 ) -> None:
     asyncio.run(
         main(
@@ -213,6 +248,7 @@ def run(
             google_results_to_get_per_query,
             top_results_to_get,
             queries_to_generate_per_keyword,
+            collect_imgs_and_context,
         )
     )
 

@@ -24,11 +24,13 @@ This script:
 python scrap_by_keywords.py keywords.json output.json \
     --google_results_to_get_per_query=10 \
     --top_results_to_get=5 \
-    --queries_to_generate_per_keyword=3
+    --queries_to_generate_per_keyword=3 \
+    --collect_imgs_and_context=True
 ```
 - `google_results_to_get_per_query` controls how many results to retrieve for each query.
 - `top_results_to_get` is how many of those results to parse further.
 - `queries_to_generate_per_keyword` is how many queries to generate in Russian (and then again in Kazakh), so total is double that.
+- `collect_imgs_and_context` controls whether to collect images and context for each result after the main results are collected. Will output `<output_json>_imgs.json` and imgs folder with images. Json will contain list of dicts with 'url', 'img_url', 'context_text_before', 'context_text_after', 'file_path' fields.
 
 3. The output will be in path/to/output.json, for instance:
 ```json
