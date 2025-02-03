@@ -9,9 +9,10 @@ This script:
 5. Scrapes those pages via serper.dev to get full text.
 6. Outputs everything to a JSON file.
 
-## Requirements
+## Setup
 - Python 3.11+
-- `pip install -r requirements.txt` (include `fire`, `aiohttp`, `python-dotenv`, etc.)
+- `poetry install`
+- `poetry shell`
 - Copy `.env.template` and fill in the OpenAI and Serper keys
 
 ## Usage
