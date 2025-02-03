@@ -44,11 +44,19 @@ async def _process_link(
                 return []
     soup = BeautifulSoup(html, "html.parser")
     imgs = soup.find_all("img")
+    # Insert a unique marker before each image for context extraction.
+    markers = {}
+    for idx, img in enumerate(imgs):
+        marker = f"__IMG_MARKER_{idx}__"
+        markers[idx] = marker
+        img.insert_before(marker)
+    full_text = soup.get_text(" ", strip=True)
     output = []
-    for img in imgs:
+    for idx, img in enumerate(imgs):
         src = img.get("src")
         if not src:
             continue
+        # Filter using width/height attributes if available.
         width_attr = img.get("width")
         height_attr = img.get("height")
         if width_attr and height_attr:
@@ -59,7 +67,9 @@ async def _process_link(
                     continue
             except ValueError:
                 pass
-        before, after = _extract_text_around(img, context_size)
+        before, after = _extract_text_around_full_text(
+            full_text, markers[idx], context_size
+        )
         file_path = await _download_image(src, link, min_width, min_height)
         if not file_path:
             continue
@@ -75,16 +85,15 @@ async def _process_link(
     return output
 
 
-def _extract_text_around(img, context_size: int) -> tuple[str, str]:
-    parent_text = img.parent.get_text(separator=" ", strip=True) if img.parent else ""
-    alt_text = img.get("alt", "").strip()
-    if alt_text:
-        idx = parent_text.lower().find(alt_text.lower())
-        if idx != -1:
-            start = max(0, idx - context_size)
-            end = min(len(parent_text), idx + len(alt_text) + context_size)
-            return parent_text[start:idx], parent_text[idx + len(alt_text) : end]
-    return parent_text[:context_size], parent_text[-context_size:]
+def _extract_text_around_full_text(
+    full_text: str, marker: str, context_size: int
+) -> tuple[str, str]:
+    idx = full_text.find(marker)
+    if idx == -1:
+        return "", ""
+    before = full_text[max(0, idx - context_size) : idx]
+    after = full_text[idx + len(marker) : idx + len(marker) + context_size]
+    return before, after
 
 
 async def _download_image(
